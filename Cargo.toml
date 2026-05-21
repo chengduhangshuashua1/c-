@@ -1,7 +1,9 @@
 [package]
-name = "netcoredbg"
+name = "csharp_ide"
 version = "1.0.0"
 edition = "2021"
+publish = false
+license = "MIT AND Apache-2.0"
 
 
 [lib]

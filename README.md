@@ -1,61 +1,131 @@
-# NetCoreDbg Debug Adapter Extension for Zed
+# C# IDE for Zed
 
-A Zed extension that provides debugging support for .NET applications using [netcoredbg](https://github.com/Samsung/netcoredbg).
+This extension turns Zed into a practical C# and .NET IDE by bundling:
+
+- C# language support powered by `tree-sitter-c-sharp`
+- Roslyn LSP support for completion, diagnostics, navigation, inlay hints, rename, and code actions
+- OmniSharp LSP support as an alternative language server
+- .NET debugging support through [netcoredbg](https://github.com/Samsung/netcoredbg)
 
 ## Installation
 
 ### Development Installation
 
-1. Install [rustup](https://rustup.rs/) and run `rustup default stable` if you have it not already configured. 
-2. Clone this repository
-3. Open Zed
-4. Go to Extensions (Cmd+Shift+X on macOS)
-5. Click "Install Dev Extension"
-6. Select the cloned directory
+1. Install [rustup](https://rustup.rs/) and run `rustup default stable`.
+2. Install the WASI target:
 
-## Configuration
+   ```sh
+   rustup target add wasm32-wasip2
+   ```
 
-You can use the Debugger UI to add a new debug configuration or edit `.zed/debug.json` directly.
+3. Build the extension:
 
-Example `.zed/debug.json` to add a new launch debug configuration:
+   ```sh
+   cargo build --target wasm32-wasip2 --release
+   ```
+
+4. Open Zed.
+5. Open Extensions.
+6. Click `Install Dev Extension`.
+7. Select this repository directory.
+
+### Windows grammar build cache
+
+On Windows, Zed may fail dev-extension installation with:
+
+```text
+failed to compile grammar 'c_sharp'
+failed to extract wasi-sdk archive: ... Can't unlink already-existing object: Permission denied
+```
+
+This is a Zed build-cache race while extracting `wasi-sdk`. Close Zed, remove the half-extracted cache, and reinstall the dev extension:
+
+```powershell
+Remove-Item "$env:LOCALAPPDATA\Zed\extensions\build\wasi-sdk-temp" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item "$env:LOCALAPPDATA\Zed\extensions\installed\netcoredbg" -Recurse -Force -ErrorAction SilentlyContinue
+```
+
+This repository also includes `grammars/c_sharp.wasm` so the grammar can be reused once Zed's build cache is healthy.
+
+## Language Server
+
+The extension registers two C# language servers:
+
+- `roslyn`: default modern C# experience. It automatically downloads the `roslyn-language-server` NuGet package for your platform.
+- `omnisharp`: compatibility fallback. It uses a local `OmniSharp` binary from `PATH` when available, otherwise downloads OmniSharp from GitHub releases.
+
+You can override either server in Zed settings:
+
+```json
+{
+  "lsp": {
+    "roslyn": {
+      "binary": {
+        "path": "/path/to/Microsoft.CodeAnalysis.LanguageServer",
+        "arguments": ["--stdio", "--autoLoadProjects"],
+        "env": {}
+      },
+      "settings": {
+        "csharp|inlay_hints.csharp_enable_inlay_hints_for_types": true
+      }
+    },
+    "omnisharp": {
+      "binary": {
+        "path": "/path/to/OmniSharp",
+        "arguments": ["-lsp"],
+        "env": {}
+      }
+    }
+  }
+}
+```
+
+Roslyn settings are passed through to the language server. The extension enables useful C# inlay hints by default and disables Roslyn code lenses that currently show as unknown commands in Zed.
+
+## Debugging
+
+You can use the Debugger UI to add a configuration, or edit `.zed/debug.json` directly.
+
+Launch a .NET application:
 
 ```json
 [
   {
-    "label": "Debug .NET Core App",
+    "label": "Debug .NET App",
     "adapter": "netcoredbg",
     "request": "launch",
-    "program": "${ZED_WORKTREE_ROOT}/apps/backend/Example/bin/Debug/net8.0/Example.dll",
-    "cwd": "${ZED_WORKTREE_ROOT}/apps/backend/Example",
+    "program": "${ZED_WORKTREE_ROOT}/src/MyApp/bin/Debug/net8.0/MyApp.dll",
+    "cwd": "${ZED_WORKTREE_ROOT}/src/MyApp",
     "env": {
-      "ASPNETCORE_ENVIRONMENT": "Development",
-      "ASPNETCORE_URLS": "http://localhost:5243"
+      "ASPNETCORE_ENVIRONMENT": "Development"
     },
     "build": {
       "command": "dotnet",
       "args": [
         "build",
-        "${ZED_WORKTREE_ROOT}/apps/backend/Example/Example.csproj",
-        "-p:Configuration=Debug",
-        "-p:TargetFramework=net8.0"
+        "${ZED_WORKTREE_ROOT}/src/MyApp/MyApp.csproj",
+        "-p:Configuration=Debug"
       ]
-    }
+    },
+    "stopAtEntry": false,
+    "justMyCode": true,
+    "enableStepFiltering": true
   }
 ]
 ```
 
-Attach to a running process:
+Attach to a running .NET process:
 
 ```json
 {
-  "label": "Attach .NET Core App",
+  "label": "Attach .NET Process",
   "adapter": "netcoredbg",
   "request": "attach",
   "processId": 62177
 }
 ```
 
-The extension automatically tries to download netcoredbg's executable. Or you can configure the path in your Zed settings:
+The extension automatically downloads a compatible `netcoredbg` binary. You can override it in Zed settings:
 
 ```json
 {
@@ -68,25 +138,31 @@ The extension automatically tries to download netcoredbg's executable. Or you ca
 }
 ```
 
-_Note: Make sure the binary is executable._
+On Unix-like systems, make sure a manually configured binary is executable.
+
+## Recommended Zed Settings
+
+```json
+{
+  "languages": {
+    "CSharp": {
+      "language_servers": ["roslyn", "omnisharp", "!..."],
+      "format_on_save": "on"
+    }
+  }
+}
+```
+
+Use only one C# language server at a time if diagnostics or completion appear duplicated.
 
 ## Why netcoredbg?
 
-While Microsoft provides official debugging libraries for .NET Core (`Microsoft.VisualStudio.clrdbg`), these come with [restrictive licensing terms](https://github.com/dotnet/core/issues/505) that limit their use to specific IDEs like Visual Studio Code. This licensing restriction has prevented many third-party editors and IDEs from offering .NET debugging support.
+Microsoft's official .NET debugging libraries have historically had licensing restrictions for third-party IDEs. `netcoredbg` is an open-source Debug Adapter Protocol implementation that works well for editor integrations.
 
-**netcoredbg** solves this problem by providing an open-source alternative:
+## Credits
 
-- **Truly Open Source**: Developed by Samsung under a permissive license
-- **Cross-Platform**: Works on Windows, macOS, and Linux
-- **IDE Agnostic**: Can be integrated into any editor or IDE that supports the Debug Adapter Protocol (DAP)
-- **Full-Featured**: Provides comprehensive debugging capabilities for .NET Core applications
-
-This makes netcoredbg the ideal choice for Zed.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+This project combines the original `zed-netcoredbg` debugger extension with C# language-server and language-query behavior based on the official [zed-extensions/csharp](https://github.com/zed-extensions/csharp) extension.
 
 ## License
 
-This project is licensed under the MIT License.
+The original NetCoreDbg debugger extension code in this repository is licensed under the MIT License. C# language-server code and language query files adapted from `zed-extensions/csharp` are covered by that project's Apache-2.0 license. See `NOTICE` for attribution.

@@ -1,10 +1,32 @@
-id = "netcoredbg"
-name = "NetCoreDbg"
+id = "csharp-ide"
+name = "C# IDE"
 version = "1.0.0"
 schema_version = 1
-authors = ["Mate Boros"]
-description = "NetCoreDbg debugger extension for .NET applications"
+authors = ["Mate Boros", "Zed C# extension contributors", "hanghang"]
+description = "C# language, Roslyn/OmniSharp LSP, and NetCoreDbg debugging support for Zed"
 repository = "https://github.com/qwadrox/zed-netcoredbg"
+languages = ["languages/csharp"]
+capabilities = []
+
+[lib]
+kind = "Rust"
+version = "0.7.0"
+
+[grammars.c_sharp]
+repository = "https://github.com/tree-sitter/tree-sitter-c-sharp"
+rev = "485f0bae0274ac9114797fc10db6f7034e4086e3"
+
+[language_servers.roslyn]
+language = "CSharp"
+languages = []
+
+[language_servers.roslyn.language_ids]
+
+[language_servers.omnisharp]
+language = "CSharp"
+languages = []
+
+[language_servers.omnisharp.language_ids]
 
 [debug_adapters.netcoredbg]
 schema_path = "debug_adapter_schemas/netcoredbg.json"

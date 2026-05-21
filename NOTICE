@@ -1,0 +1,11 @@
+C# IDE for Zed
+
+This extension includes code and language query files adapted from:
+
+  zed-extensions/csharp
+  https://github.com/zed-extensions/csharp
+
+The upstream C# extension is licensed under the Apache License, Version 2.0.
+
+The original NetCoreDbg debugger extension code in this repository is licensed
+under the MIT License.

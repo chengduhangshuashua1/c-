@@ -5,6 +5,8 @@ Cargo.lock
 
 # Zed extension build artifacts
 *.wasm
+!/grammars/
+!/grammars/*.wasm
 
 # IDE files
 .vscode/

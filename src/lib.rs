@@ -1,15 +1,17 @@
 mod binary_manager;
+mod language_servers;
 mod logger;
 mod simple_temp_dir;
 
 use binary_manager::BinaryManager;
+use language_servers::{Omnisharp, Roslyn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use zed_extension_api::serde_json::Value;
 use zed_extension_api::{
     self as zed, serde_json, DebugAdapterBinary, DebugConfig, DebugRequest, DebugScenario,
-    DebugTaskDefinition, StartDebuggingRequestArguments, StartDebuggingRequestArgumentsRequest,
-    Worktree,
+    DebugTaskDefinition, LanguageServerId, Result, StartDebuggingRequestArguments,
+    StartDebuggingRequestArgumentsRequest, Worktree,
 };
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -43,17 +45,56 @@ pub enum ProcessId {
 }
 
 #[derive(Default)]
-struct NetCoreDbgExtension {
+struct CSharpIdeExtension {
     binary_manager: BinaryManager,
+    omnisharp: Option<Omnisharp>,
+    roslyn: Option<Roslyn>,
 }
 
-impl NetCoreDbgExtension {
+impl CSharpIdeExtension {
     const ADAPTER_NAME: &str = "netcoredbg";
 }
 
-impl zed::Extension for NetCoreDbgExtension {
+impl zed::Extension for CSharpIdeExtension {
     fn new() -> Self {
         Self::default()
+    }
+
+    fn language_server_command(
+        &mut self,
+        language_server_id: &LanguageServerId,
+        worktree: &Worktree,
+    ) -> Result<zed::Command> {
+        match language_server_id.as_ref() {
+            Roslyn::LANGUAGE_SERVER_ID => self
+                .roslyn
+                .get_or_insert_with(Roslyn::new)
+                .language_server_command(language_server_id, worktree),
+            Omnisharp::LANGUAGE_SERVER_ID => {
+                let binary = self
+                    .omnisharp
+                    .get_or_insert_with(Omnisharp::new)
+                    .language_server_binary(language_server_id, worktree)?;
+
+                Ok(zed::Command {
+                    command: binary.path,
+                    args: binary.args.unwrap_or_else(|| vec!["-lsp".to_string()]),
+                    env: binary.env,
+                })
+            }
+            other => Err(format!("unknown language server: {other}")),
+        }
+    }
+
+    fn language_server_workspace_configuration(
+        &mut self,
+        language_server_id: &LanguageServerId,
+        worktree: &Worktree,
+    ) -> Result<Option<serde_json::Value>> {
+        match language_server_id.as_ref() {
+            Roslyn::LANGUAGE_SERVER_ID => Roslyn::workspace_configuration(worktree),
+            _ => Ok(None),
+        }
     }
 
     fn get_dap_binary(
@@ -188,4 +229,4 @@ impl zed::Extension for NetCoreDbgExtension {
     }
 }
 
-zed::register_extension!(NetCoreDbgExtension);
+zed::register_extension!(CSharpIdeExtension);
